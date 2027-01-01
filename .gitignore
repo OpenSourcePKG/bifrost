@@ -5,3 +5,6 @@ dist/
 .env.local
 .DS_Store
 .idea/
+eval/runs/
+__pycache__/
+

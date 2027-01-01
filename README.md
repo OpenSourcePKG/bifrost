@@ -122,8 +122,35 @@ src/
     request.ts          # Anthropic  → OpenAI
     response.ts         # OpenAI     → Anthropic  (non-streaming)
     stream.ts           # OpenAI SSE → Anthropic SSE  (core)
-    maps.ts             # stop_reason / tool_choice / id helpers
+    maps.ts             # stop_reason / tool_choice / tool name / id helpers
+eval/
+  ccbench.py            # agentic coding check: real Claude Code through Bifröst
+  tasks_pro.py          # "pro" tasks (shell, tests, git, node, large files)
+  selfcheck_pro.py      # validates the pro checks (seed fails, reference passes)
+  docker/Dockerfile     # ccbench-agent image: Claude Code confined to the task dir
 ```
+
+## Evaluating a model with Claude Code
+
+`eval/ccbench.py` runs real, headless Claude Code through Bifröst on small coding
+tasks and checks the result itself:
+
+- `--suite basic` (default): host Claude Code with file tools only; Edit/Write are
+  scoped to the task directory (`Edit(./**)`, `Write(./**)`), because open models do
+  wander out of the sandbox. `--root` (default `~/ccbench-runs`) must not be inside a
+  git repository.
+- `--suite pro`: Claude Code with its full default toolset, Bash included, inside the
+  `ccbench-agent:local` container, which only sees the task directory. Hidden tests
+  run in a fresh container afterwards.
+
+```bash
+docker build -t ccbench-agent:local eval/docker
+python3 eval/selfcheck_pro.py                 # all checks must print OK
+python3 eval/ccbench.py --suite pro --out eval/runs/pro.json
+```
+
+Per task it reports pass/fail, turns, tool calls, tool errors, Edit misses, wrong
+paths, writes outside the sandbox, unknown tools and the largest prompt.
 
 ## Status
 
