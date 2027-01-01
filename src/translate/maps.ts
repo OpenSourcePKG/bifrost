@@ -16,6 +16,18 @@ export function mapStopReason(finish: string | null | undefined, hadToolUse: boo
     }
 }
 
+/**
+ * Map a tool name the model produced onto a declared tool when it only differs in
+ * case (open models often call `bash` for `Bash`). Unknown names pass through so the
+ * client can report them.
+ */
+export function repairToolName(name: string, declared: readonly string[]): string {
+    if (!name || declared.includes(name)) return name;
+    const lower = name.toLowerCase();
+    const hits = declared.filter((d) => d.toLowerCase() === lower);
+    return hits.length === 1 ? hits[0] : name;
+}
+
 /** Anthropic tool_choice -> OpenAI tool_choice. */
 export function mapToolChoice(tc: unknown): OpenAIRequest["tool_choice"] | undefined {
     if (!tc) return undefined;

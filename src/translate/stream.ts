@@ -1,4 +1,4 @@
-import { mapStopReason, newId } from "./maps.js";
+import { mapStopReason, newId, repairToolName } from "./maps.js";
 
 export interface SSEEvent {
     event: string;
@@ -50,6 +50,7 @@ export async function* anthropicSSE(
     upstream: Response,
     model: string,
     inputTokensEstimate: number,
+    toolNames: readonly string[] = [],
 ): AsyncGenerator<SSEEvent> {
     const messageId = newId("msg");
 
@@ -142,7 +143,7 @@ export async function* anthropicSSE(
                             content_block: {
                                 type: "tool_use",
                                 id: tc.id ?? newId("toolu"),
-                                name: tc.function?.name ?? "",
+                                name: repairToolName(tc.function?.name ?? "", toolNames),
                                 input: {},
                             },
                         });

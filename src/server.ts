@@ -90,6 +90,7 @@ app.post("/v1/messages", async (c) => {
 
     const areq = check.value;
     const oreq = translateRequest(areq, cfg);
+    const toolNames = (areq.tools ?? []).map((t) => t.name).filter((n): n is string => typeof n === "string");
     const sessionId = clientSessionId(c, body);
     log("debug", `→ ${oreq.model} (${oreq.messages.length} msgs, stream=${!!areq.stream}` +
         `${sessionId ? `, session=${sessionId}` : ""})`);
@@ -120,14 +121,14 @@ app.post("/v1/messages", async (c) => {
     if (areq.stream) {
         const est = estimateTokens(body);
         return streamSSE(c, async (stream) => {
-            for await (const ev of anthropicSSE(upstream, oreq.model, est)) {
+            for await (const ev of anthropicSSE(upstream, oreq.model, est, toolNames)) {
                 await stream.writeSSE(ev);
             }
         });
     }
 
     const data = (await upstream.json()) as OpenAIResponse;
-    return c.json(translateResponse(data, oreq.model));
+    return c.json(translateResponse(data, oreq.model, toolNames));
 });
 
 app.post("/v1/messages/count_tokens", async (c) => {

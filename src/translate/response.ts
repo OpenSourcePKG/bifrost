@@ -1,8 +1,8 @@
 import type { OpenAIResponse } from "../types.js";
-import { mapStopReason, newId } from "./maps.js";
+import { mapStopReason, newId, repairToolName } from "./maps.js";
 
 /** Translate a non-streaming OpenAI chat-completion into an Anthropic message. */
-export function translateResponse(resp: OpenAIResponse, model: string) {
+export function translateResponse(resp: OpenAIResponse, model: string, toolNames: readonly string[] = []) {
     const choice = resp.choices?.[0];
     const msg = choice?.message ?? {};
     const content: Array<Record<string, unknown>> = [];
@@ -22,7 +22,7 @@ export function translateResponse(resp: OpenAIResponse, model: string) {
         content.push({
             type: "tool_use",
             id: tc.id ?? newId("toolu"),
-            name: tc.function?.name ?? "unknown",
+            name: repairToolName(tc.function?.name ?? "unknown", toolNames),
             input,
         });
     }
