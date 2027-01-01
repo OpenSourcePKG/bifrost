@@ -105,7 +105,9 @@ app.post("/v1/messages", async (c) => {
             body: JSON.stringify(oreq),
         });
     } catch (e) {
-        return c.json(anthErr("api_error", `upstream unreachable: ${(e as Error).message}`), 502);
+        const err = e as Error & { cause?: unknown };
+        log("info", `upstream unreachable: ${err.message}${err.cause ? ` (${String(err.cause)})` : ""}`);
+        return c.json(anthErr("api_error", `upstream unreachable: ${err.message}`), 502);
     }
 
     if (!upstream.ok) {
