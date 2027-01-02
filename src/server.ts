@@ -93,6 +93,7 @@ app.post("/v1/messages", async (c) => {
     const toolNames = (areq.tools ?? []).map((t) => t.name).filter((n): n is string => typeof n === "string");
     const sessionId = clientSessionId(c, body);
     log("debug", `→ ${oreq.model} (${oreq.messages.length} msgs, stream=${!!areq.stream}` +
+        `, reasoning_effort=${oreq.reasoning_effort ?? "template-default"}` +
         `${sessionId ? `, session=${sessionId}` : ""})`);
 
     const headers = upstreamHeaders();

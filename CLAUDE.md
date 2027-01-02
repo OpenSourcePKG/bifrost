@@ -43,6 +43,7 @@ src/
     request.ts          # Anthropic  → OpenAI
     response.ts         # OpenAI     → Anthropic  (non-streaming)
     stream.ts           # OpenAI SSE → Anthropic SSE  (the core; index-tracked)
+    reasoning.ts        # thinking / output_config.effort → reasoning_effort (like vLLM)
     maps.ts             # stop_reason / tool_choice / id helpers
 assets/logo.svg         # bronze bridge medallion, sibling of the MimirMind mark
 ```
@@ -68,6 +69,10 @@ Request **Anthropic → OpenAI** (`translate/request.ts`):
   free user text becomes a trailing `user` message.
 - `tools[] {name, description, input_schema}` → `{type:"function", function:{…, parameters}}`.
 - `tool_choice` `auto` / `any` / `tool` / `none` → `auto` / `required` / `{function}` / `none`.
+- `thinking` / `output_config.effort` → `reasoning_effort` like vLLM (`ReasoningMapper`):
+  `thinking.type:"disabled"` → `none`; effort low/medium/high pass, `minimal` → `low`,
+  `xhigh`/`max` → `high`; no effort → omitted (chat-template default). `display`,
+  `budget_tokens`, `context_management`, `cache_control` are dropped.
 
 Response **OpenAI → Anthropic** (`translate/response.ts`):
 - `message.content` → `{type:"text"}`; `tool_calls[]` → `{type:"tool_use", input: JSON.parse(args)}`.
@@ -86,7 +91,7 @@ used during bring-up).
 
 Env-driven (`.env.example`): `PORT`, `UPSTREAM_BASE_URL` (must include `/v1`),
 `UPSTREAM_API_KEY`, `CLIENT_API_KEY`, `UPSTREAM_MODEL`, `DEFAULT_MAX_TOKENS`,
-`LOG_LEVEL`. Claude Code points at Bifröst via `ANTHROPIC_BASE_URL`; the exact
+`REASONING_EFFORT_OVERRIDE`, `DEFAULT_TEMPERATURE`, `LOG_LEVEL`. Claude Code points at Bifröst via `ANTHROPIC_BASE_URL`; the exact
 auth env var (`ANTHROPIC_AUTH_TOKEN` vs `ANTHROPIC_API_KEY`) can differ by
 Claude Code version.
 

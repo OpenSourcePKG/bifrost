@@ -9,6 +9,7 @@ import type {
     OpenAIToolCall,
 } from "../types.js";
 import { mapToolChoice } from "./maps.js";
+import { ReasoningMapper } from "./reasoning.js";
 
 /** Anthropic image block -> an OpenAI image_url (data: URL for base64, else the url), or null. */
 function imageToUrl(block: unknown): string | null {
@@ -160,8 +161,13 @@ export function translateRequest(req: AnthropicRequest, cfg: Config): OpenAIRequ
         stream: req.stream ?? false,
     };
     if (req.temperature !== undefined) out.temperature = req.temperature;
+    else if (cfg.defaultTemperature !== undefined) out.temperature = cfg.defaultTemperature;
     if (req.top_p !== undefined) out.top_p = req.top_p;
     if (req.stop_sequences?.length) out.stop = req.stop_sequences;
+    // thinking / output_config.effort -> reasoning_effort (vLLM semantics);
+    // context_management and cache_control are dropped, as vLLM does.
+    const effort = new ReasoningMapper(cfg.reasoningEffortOverride).map(req);
+    if (effort !== undefined) out.reasoning_effort = effort;
     if (tools?.length) {
         out.tools = tools;
         const tc = mapToolChoice(req.tool_choice);

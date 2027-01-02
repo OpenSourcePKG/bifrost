@@ -71,6 +71,8 @@ All configuration is via environment variables (see [`.env.example`](.env.exampl
 | `CLIENT_API_KEY`    | —                           | If set, clients must present it (`x-api-key` / `Authorization`).    |
 | `UPSTREAM_MODEL`    | —                           | Force every request onto this model id. Empty = pass client's through. |
 | `DEFAULT_MAX_TOKENS`| `1024`                      | Fallback when the client omits `max_tokens`.                        |
+| `REASONING_EFFORT_OVERRIDE` | — (follow client) | Force `reasoning_effort` (`none`/`low`/`medium`/`high`) for every request; default maps `thinking` / `output_config.effort` like vLLM. |
+| `DEFAULT_TEMPERATURE` | — (upstream default) | Temperature sent only when the client sends none; empty = the model's `generation_config.json`, like vLLM. |
 | `LOG_LEVEL`         | `info`                      | `debug` \| `info` \| `silent`.                                      |
 
 ## Point Claude Code at Bifröst
@@ -122,6 +124,7 @@ src/
     request.ts          # Anthropic  → OpenAI
     response.ts         # OpenAI     → Anthropic  (non-streaming)
     stream.ts           # OpenAI SSE → Anthropic SSE  (core)
+    reasoning.ts        # thinking / output_config.effort → reasoning_effort (like vLLM)
     maps.ts             # stop_reason / tool_choice / tool name / id helpers
 eval/
   ccbench.py            # agentic coding check: real Claude Code through Bifröst

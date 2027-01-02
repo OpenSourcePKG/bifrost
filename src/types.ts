@@ -24,7 +24,14 @@ export interface AnthropicRequest {
     tool_choice?: unknown;
     stream?: boolean;
     metadata?: unknown;
+    /** `{type:"adaptive"|"enabled"|"disabled", budget_tokens?, display?}` — see ReasoningMapper. */
+    thinking?: unknown;
+    /** Claude Code sends `{effort:"low"|"medium"|"high"|"xhigh"|"max"}`. */
+    output_config?: { effort?: unknown; [k: string]: unknown };
 }
+
+/** OpenAI reasoning_effort values chat templates understand ("none" disables reasoning). */
+export type ReasoningEffort = "none" | "low" | "medium" | "high";
 
 export interface AnthTextBlock {
     type: "text";
@@ -123,6 +130,7 @@ export interface OpenAIRequest {
     stream_options?: { include_usage: boolean };
     tools?: OpenAITool[];
     tool_choice?: "auto" | "none" | "required" | { type: "function"; function: { name: string } };
+    reasoning_effort?: ReasoningEffort;
 }
 
 export interface OpenAIResponse {
