@@ -8,7 +8,7 @@ sandbox are counted (outside_write): the file tools are not confined to the work
 pass/fail from the verifier, turns, tool calls, tool errors, Edit misses (old_string not
 found), wrong paths, wall time, largest prompt.
 
-  ccbench.py [--suite basic|pro] [--base-url http://localhost:8787] [--root DIR] [--only id,id] [--out file.json]
+  ccbench.py [--suite basic|pro|repo] [--base-url http://localhost:8787] [--root DIR] [--only id,id] [--out file.json]
 
 The pro suite (tasks_pro.py) runs Claude Code with its full default toolset, Bash included,
 in the ccbench-agent container (eval/docker/Dockerfile), which only sees the task directory.
@@ -189,7 +189,7 @@ def score_stream(tid, out, secs, timed_out, workdir, known=None):
             r["retries"] += 1
         elif ty == "result":
             r["turns"] = x.get("num_turns", 0)
-            r["final"] = str(x.get("result") or "")[:300]
+            r["final"] = str(x.get("result") or "")
     return r
 
 
@@ -235,29 +235,60 @@ def run_task_docker(t, args):
     d = os.path.join(args.root, t["id"])
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
-    write_files(d, t["files"])
+    write_files(d, t.get("files", {}))
+    if t.get("prepare"):
+        t["prepare"](d)
     for step in t.get("setup", []):
         subprocess.run(docker_cmd(d) + ["sh", "-c", step], check=True, capture_output=True, cwd=d)
     env = [f"ANTHROPIC_BASE_URL={args.base_url}", "ANTHROPIC_AUTH_TOKEN=bifrost", *GIT_ENV]
     cmd = docker_cmd(d, env=env) + ["claude", "-p", t["prompt"], "--permission-mode", "bypassPermissions",
                                     "--max-turns", str(args.max_turns), "--output-format", "stream-json", "--verbose"]
+    name = f"ccbench-agent-{os.getpid()}-{time.time_ns()}"
+    cmd[2:2] = ["--name", name]
     out, timed_out, secs = run_claude(cmd, d, None, args.timeout)
+    if timed_out:
+        subprocess.run(["docker", "stop", "-t", "5", name], capture_output=True)
     with open(d + ".run.jsonl", "w") as fh:
         fh.write(out)
     r = score_stream(t["id"], out, secs, timed_out, "/work")
+    ok, msg = run_check(t, d)
+    if ok and t.get("answer"):
+        missing = [w for w in t["answer"] if w.lower() not in r["final"].lower()]   # full answer
+        if missing:
+            ok, msg = False, f"answer lacks {missing}"
+    r["pass"] = ok
+    if not ok:
+        r["verify_error"] = msg
+    return r
+
+
+def run_check(t, d):
+    """Copy `hidden` into the task dir, mount `hidden_outside` (str: one pytest file at
+    /tmp/hidden_test_git.py; dict: files under /tmp/hidden), run `check` in a fresh container."""
     write_files(d, t.get("hidden", {}))
     mounts = []
-    if t.get("hidden_outside"):
+    ho = t.get("hidden_outside")
+    if isinstance(ho, str):
         hp = d + ".hidden_test.py"
         with open(hp, "w") as fh:
-            fh.write(t["hidden_outside"])
+            fh.write(ho)
         mounts.append((hp, "/tmp/hidden_test_git.py"))
-    chk = subprocess.run(docker_cmd(d, mounts) + ["sh", "-c", f"cd /work && {t['check']}"],
-                         capture_output=True, text=True, timeout=300)
-    r["pass"] = chk.returncode == 0
-    if not r["pass"]:
-        r["verify_error"] = (chk.stdout + chk.stderr)[-600:]
-    return r
+    elif isinstance(ho, dict):
+        hd = d + ".hidden"
+        shutil.rmtree(hd, ignore_errors=True)
+        os.makedirs(hd)
+        write_files(hd, ho)
+        mounts.append((hd, "/tmp/hidden"))
+    name = f"ccbench-check-{os.getpid()}-{time.time_ns()}"
+    cmd = docker_cmd(d, mounts)
+    cmd[2:2] = ["--name", name]
+    try:
+        chk = subprocess.run(cmd + ["sh", "-c", f"cd /work && {t['check']}"],
+                             capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "stop", "-t", "5", name], capture_output=True)
+        return False, "check timed out"
+    return chk.returncode == 0, (chk.stdout + chk.stderr)[-600:]
 
 def main():
     ap = argparse.ArgumentParser()
@@ -267,8 +298,9 @@ def main():
     ap.add_argument("--max-turns", type=int, default=20)
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--out", default="")
-    ap.add_argument("--suite", choices=["basic", "pro"], default="basic",
-                    help="basic: host Claude Code, file tools; pro: full toolset in the ccbench-agent container")
+    ap.add_argument("--suite", choices=["basic", "pro", "repo"], default="basic",
+                    help="basic: host Claude Code, file tools; pro: full toolset in the ccbench-agent container; "
+                         "repo: like pro, on a copy of this repository")
     args = ap.parse_args()
     os.makedirs(args.root, exist_ok=True)
     if subprocess.run(["git", "-C", args.root, "rev-parse"], capture_output=True).returncode == 0:
@@ -278,6 +310,9 @@ def main():
     if args.suite == "pro":
         import tasks_pro
         tasks, runner = tasks_pro.TASKS, run_task_docker
+    elif args.suite == "repo":
+        import tasks_repo
+        tasks, runner = tasks_repo.TASKS, run_task_docker
     else:
         tasks, runner = TASKS, run_task
     for t in tasks:
@@ -295,6 +330,8 @@ def main():
           f"tool errors {sum(r['tool_errors'] for r in results)}, edit misses {sum(r['edit_miss'] for r in results)}, "
           f"bad paths {sum(r['bad_path'] for r in results)}, "
           f"outside writes {sum(r['outside_write'] for r in results)}, unknown tools {sum(r['unknown_tool'] for r in results)}, {sum(r['secs'] for r in results):.0f}s")
+    for r in results:
+        r["final"] = r["final"][:2000]
     if args.out:
         json.dump(results, open(args.out, "w"), indent=1, ensure_ascii=False)
 

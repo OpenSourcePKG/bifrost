@@ -131,6 +131,8 @@ eval/
   ccbench.py            # agentic coding check: real Claude Code through Bifröst
   tasks_pro.py          # "pro" tasks (shell, tests, git, node, large files)
   selfcheck_pro.py      # validates the pro checks (seed fails, reference passes)
+  tasks_repo.py         # "repo" tasks on a copy of Bifröst itself (bug report, timeout, tests, explain)
+  selfcheck_repo.py     # validates the repo checks
   docker/Dockerfile     # ccbench-agent image: Claude Code confined to the task dir
 ```
 
