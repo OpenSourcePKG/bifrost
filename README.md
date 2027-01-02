@@ -120,6 +120,7 @@ src/
   server.ts             # Hono app: /v1/messages, /count_tokens, /models, /health
   config.ts             # env-driven config
   types.ts              # request/response types + vts structural validation
+  upstream.ts           # upstream fetch, retries a stale keep-alive socket (other side closed)
   translate/
     request.ts          # Anthropic  → OpenAI
     response.ts         # OpenAI     → Anthropic  (non-streaming)

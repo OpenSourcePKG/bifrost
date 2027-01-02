@@ -8,6 +8,7 @@ import { translateRequest } from "./translate/request.js";
 import { translateResponse } from "./translate/response.js";
 import { anthropicSSE } from "./translate/stream.js";
 import { validateAnthropicRequest } from "./types.js";
+import { UpstreamClient } from "./upstream.js";
 import type { OpenAIResponse } from "./types.js";
 
 const cfg = loadConfig();
@@ -18,6 +19,9 @@ function log(level: "debug" | "info", ...args: unknown[]): void {
     if (level === "debug" && cfg.logLevel !== "debug") return;
     console.log("[bifrost]", ...args);
 }
+
+const upstreamClient = new UpstreamClient((reason, attempt) =>
+    log("info", `upstream stale connection (${reason}), retry ${attempt}`));
 
 function anthErr(type: string, message: string) {
     return { type: "error", error: { type, message } };
@@ -101,7 +105,7 @@ app.post("/v1/messages", async (c) => {
 
     let upstream: Response;
     try {
-        upstream = await fetch(`${cfg.upstreamBaseUrl}/chat/completions`, {
+        upstream = await upstreamClient.fetch(`${cfg.upstreamBaseUrl}/chat/completions`, {
             method: "POST",
             headers: headers,
             body: JSON.stringify(oreq),
@@ -139,7 +143,7 @@ app.post("/v1/messages/count_tokens", async (c) => {
 
 app.get("/v1/models", async (c) => {
     try {
-        const r = await fetch(`${cfg.upstreamBaseUrl}/models`, { headers: upstreamHeaders() });
+        const r = await upstreamClient.fetch(`${cfg.upstreamBaseUrl}/models`, { headers: upstreamHeaders() });
         if (r.ok) return c.json(await r.json());
     } catch {
         /* fall through to empty list */
